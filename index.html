@@ -227,7 +227,7 @@ dialog::backdrop { background: #000a; }
   <span class="gap"></span>
   <button id="new" data-icon="file">Level mới</button>
   <button id="open" class="purple" data-icon="upload">Mở JSON</button>
-  <button id="export" class="solid" data-icon="download">Xuất JSON</button>
+  <button id="export" class="solid" data-icon="download" title="Chọn thư mục rồi lưu file JSON">Xuất JSON</button>
   <input id="file" type="file" accept=".json,application/json" hidden>
 </header>
 <main>
@@ -1534,11 +1534,36 @@ dialog::backdrop { background: #000a; }
       render();
       return toast("Chưa xuất được. " + error.text);
     }
-    const url = URL.createObjectURL(new Blob([C.toJson(level)], { type: "application/json" }));
-    Object.assign(document.createElement("a"), { href: url, download: C.fileName(level) }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    toast("Đã xuất " + C.fileName(level));
+    saveFile(C.fileName(level), C.toJson(level));
   });
+
+  /** Hỏi nơi lưu bằng hộp thoại của máy; trình duyệt nhớ thư mục lần trước nhờ id. */
+  async function saveFile(name, text) {
+    if (!window.showSaveFilePicker) return download(name, text);
+    let handle;
+    try {
+      handle = await showSaveFilePicker({ id: "bubbleword-level", suggestedName: name, types: [{ description: "Level Bubble Word", accept: { "application/json": [".json"] } }] });
+    } catch (error) {
+      if (error.name === "AbortError") return toast("Chưa lưu level.");
+      return download(name, text);
+    }
+    try {
+      const file = await handle.createWritable();
+      await file.write(text);
+      await file.close();
+      toast("Đã lưu " + handle.name);
+    } catch {
+      toast("Không ghi được vào thư mục này. Bấm Xuất JSON và chọn thư mục khác.");
+    }
+  }
+
+  /** Trình duyệt không có hộp thoại chọn nơi lưu (Firefox, Safari): tải về thư mục Tải xuống. */
+  function download(name, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    Object.assign(document.createElement("a"), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("Đã tải " + name + " về thư mục Tải xuống.");
+  }
 
   addEventListener("keydown", event => {
     if (document.querySelector("dialog[open]") || event.target.matches("input[type=text], input[type=number], select")) return;
