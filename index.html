@@ -2568,12 +2568,13 @@ dialog::backdrop { background: #000a; }
       const found = missing.filter(([key]) => bubble[key]).map(([, name]) => name);
       if (bubble.letters.some(letter => letter.lock > 0)) found.push("Chữ khóa");
       if (bubble.letters.some(letter => letter.key)) found.push("Chữ chìa");
-      if (bubble.preset) found.push("Đặt sẵn");
       if (found.length) add("error", `Bóng ${i + 1} dùng ${found.join(", ")}, playable chưa có.`, bubble);
     });
     if (level.tube) add("error", "Playable chưa có ống chữ.");
     if (level.chains.length) add("error", "Playable chưa có xích.");
     if (level.tray) add("warn", `Khay có sẵn ${level.tray.length} chữ (${[...level.tray].join(" ")}): bên playable phải đọc trường "tray" mới có, nếu không level sẽ thiếu chữ.`);
+    const placed = level.bubbles.filter(bubble => bubble.preset).length;
+    if (placed) add("warn", `Có ${placed} bóng đặt sẵn: bên playable phải đọc trường "presetBubbles" mới xếp đúng chỗ, nếu không các bóng này sẽ rơi như bóng thường.`);
     if (level.wall) {
       const rocks = [level.wall.left, level.wall.right].flatMap(side => side?.parts || []).map(part => String(part.id));
       const odd = [...new Set(rocks.filter(id => !ROCKS.includes(id)))];
