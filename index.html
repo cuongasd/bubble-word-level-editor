@@ -204,6 +204,8 @@ dialog::backdrop { background: #000a; }
 #found { padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; align-content: start; }
 #found button { letter-spacing: .5px; } #found button.on { background: var(--sky-soft); border-color: var(--sky-edge); color: var(--sky); }
 #found p { grid-column: 1 / -1; color: var(--soft); }
+.outside { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--amber); }
+#found .outside button { border-color: var(--amber-edge); color: var(--amber); } #found .outside button.on { background: none; }
 #wall-list { flex: 1; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; }
 #wall-list button { display: block; padding: 7px; font-weight: 400; } #wall-list button.on { border-color: var(--sky-solid); background: var(--sky-soft); }
 #wall-list img, .nowall { width: 100%; aspect-ratio: 13.4 / 15.5; border-radius: 4px; object-fit: cover; margin-bottom: 5px; } #wall-list img { display: block; } .nowall { display: grid; place-items: center; background: #184878; }
@@ -264,7 +266,7 @@ dialog::backdrop { background: #000a; }
       <section>
         <h2>Từ trong level <span id="word-count" class="badge"></span></h2>
         <div id="words" class="chips"></div>
-        <input id="typed" type="text" placeholder="Gõ từ rồi Enter, ví dụ: cat, fish" autocomplete="off" spellcheck="false" aria-label="Gõ từ để thêm">
+        <div class="add"><input id="typed" type="text" placeholder="Gõ từ bất kỳ, cả từ ngoài kho" title="Gõ nhiều từ cách nhau bằng dấu phẩy, mỗi từ tối đa 6 chữ" autocomplete="off" spellcheck="false" aria-label="Gõ từ để thêm"><button id="add-typed">Thêm</button></div>
         <button id="pick" class="sky" data-icon="book">Chọn từ trong kho</button>
         <details id="lot" class="lot"></details>
       </section>
@@ -336,7 +338,7 @@ dialog::backdrop { background: #000a; }
 </main>
 <dialog id="bank" aria-label="Chọn từ trong kho">
   <div class="dhead"><h2>Kho từ của game</h2><span id="bank-count" class="badge"></span><span class="gap"></span><button class="square" data-close data-icon="x" aria-label="Đóng"></button></div>
-  <div class="dtools"><input id="search" type="text" placeholder="Tìm từ" autocomplete="off" spellcheck="false" aria-label="Tìm từ">
+  <div class="dtools"><input id="search" type="text" placeholder="Tìm từ, hoặc gõ từ ngoài kho rồi Enter" autocomplete="off" spellcheck="false" aria-label="Tìm từ hoặc gõ từ ngoài kho">
     <div id="length" class="seg" role="group" aria-label="Độ dài từ"><button data-length="0">Tất cả</button><button data-length="2">2 chữ</button><button data-length="3">3</button><button data-length="4">4</button><button data-length="5">5</button><button data-length="6">6</button></div></div>
   <div class="dbody"><div id="topics" class="scroll"></div><div id="found" class="scroll"></div></div>
   <div class="dfoot"><span id="bank-note"></span><span class="gap"></span><button class="solid" data-close>Xong</button></div>
@@ -622,10 +624,11 @@ dialog::backdrop { background: #000a; }
     for (const word of level.words) {
       if (word.length < 1 || word.length > MAX_WORD) error("word-length", `Từ "${word}" phải dài 1–${MAX_WORD} chữ.`);
       else if (!isAZ(word)) error("word-az", `Từ "${word}" chỉ được dùng chữ A–Z.`);
-      else if (bank && !bank.has(word)) warn("word-bank", `Từ "${word}" không có trong kho từ của game nên không có giọng đọc.`);
       if (seen.has(word)) warn("word-twice", `Từ "${word}" bị lặp.`);
       seen.add(word);
     }
+    const outside = bank ? [...seen].filter(word => isAZ(word) && word.length <= MAX_WORD && !bank.has(word)) : [];
+    if (outside.length) warn("word-bank", `Từ ngoài kho, vẫn chơi được nhưng không có giọng đọc: ${outside.join(", ")}.`);
 
     level.bubbles.forEach((bubble, i) => {
       const name = "Bóng " + (i + 1);
@@ -765,6 +768,9 @@ dialog::backdrop { background: #000a; }
     level.words = words.map(word => word.trim().toUpperCase()).filter(Boolean);
     return level.bubbles.length ? rebalance(level) : level;
   }
+
+  /** Tách chữ người dùng gõ thành các từ A-Z, bỏ dấu: "bánh mì, lego" -> BANH, MI, LEGO. */
+  const typedWords = text => [...new Set(text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().split(/[^A-Z]+/).filter(Boolean))];
 
   const addWords = (level, words) => {
     const fresh = [...new Set(words.map(word => word.trim().toUpperCase()).filter(Boolean))].filter(word => !level.words.includes(word));
@@ -1120,7 +1126,7 @@ dialog::backdrop { background: #000a; }
     createRandom, shuffle, createLevel, createBubble, parseLevel, toData, toJson, fileName,
     createLetter, textOf, sizeOf, mechanicsOf, indexOfId, findBubble, canTakeLetter,
     balanceOf, rebalance, validate, canExport,
-    searchWords, randomWords, setWords, addWords, removeWord,
+    searchWords, randomWords, setWords, addWords, typedWords, removeWord,
     pickWords, orderByCurve, moveWord, fillTray, pickSizes, generate, HUES, hueOf, digitsOf,
     moveBubbles, swapBubbles, removeBubbles, addBubble, swapLetters, moveLetter, setBubbleText, setMechanic, setMark,
     setTube, setTray, setChain, removeChain, setWall,
@@ -2850,7 +2856,7 @@ dialog::backdrop { background: #000a; }
 
   function renderWords() {
     $("word-count").textContent = level.words.length ? `${level.words.length} từ, ${level.words.join("").length} chữ` : "";
-    paint($("words"), level.words.map((word, i) => `<span class="chip ${bank.has(word) ? "" : "odd"}" draggable="true" data-word-at="${i}" title="${bank.has(word) ? `Từ mở ra thứ ${i + 1}. Kéo để đổi thứ tự` : "Từ này không có trong kho từ của game"}">${esc(word)}<button data-remove="${i}" aria-label="Bỏ từ ${esc(word)}">×</button></span>`).join("")
+    paint($("words"), level.words.map((word, i) => `<span class="chip ${bank.has(word) ? "" : "odd"}" draggable="true" data-word-at="${i}" title="${bank.has(word) ? `Từ mở ra thứ ${i + 1}. Kéo để đổi thứ tự` : `Từ ngoài kho, không có giọng đọc. Từ mở ra thứ ${i + 1}. Kéo để đổi thứ tự`}">${esc(word)}<button data-remove="${i}" aria-label="Bỏ từ ${esc(word)}">×</button></span>`).join("")
       || '<span class="empty">Chưa có từ nào.</span>');
   }
 
@@ -3208,11 +3214,18 @@ dialog::backdrop { background: #000a; }
     const typed = $("search").value.trim().toUpperCase();
     const found = C.searchWords(entries, { text: typed, length: filter.length, topic: filter.topic });
     const used = new Set(level.words);
+    // Từ ngoài kho: từ đang gõ và những từ lạ đã có trong level.
+    const strange = C.typedWords(typed).filter(word => !bank.has(word));
+    const long = strange.filter(word => word.length > C.MAX_WORD);
+    const fresh = strange.filter(word => word.length > 1 && word.length <= C.MAX_WORD && !used.has(word));
+    const outside = level.words.filter(word => !bank.has(word) && (typed ? strange.includes(word) || word.includes(typed) : filter.topic < 0 && (!filter.length || word.length === filter.length)));
     press("length", "length", filter.length);
     $("bank-count").textContent = found.length.toLocaleString("vi") + " từ";
     $("bank-note").textContent = used.size ? `Level đang có ${used.size} từ, ${level.words.join("").length} chữ` : "Bấm vào từ để thêm vào level";
     paint($("topics"), [[-1, "Mọi chủ đề"], ...D.topics].map(([id, name]) => `<button data-topic="${id}" class="${id === filter.topic ? "on" : ""}">${name}</button>`).join(""));
-    paint($("found"), found.map(entry => `<button data-word="${entry.text}" class="${used.has(entry.text) ? "on" : ""}">${entry.text}</button>`).join("") || "<p>Kho từ không có từ nào khớp.</p>");
+    const extra = (fresh.length || outside.length ? `<div class="outside"><span>Từ ngoài kho</span>${fresh.map(word => `<button data-word="${word}">+ Thêm ${word}</button>`).join("")}${outside.map(word => `<button data-word="${word}" class="on">${word}</button>`).join("")}</div>` : "")
+      + (long.length ? `<p>${long.join(", ")} dài quá, game chỉ nhận từ tối đa ${C.MAX_WORD} chữ.</p>` : "");
+    paint($("found"), extra + (found.map(entry => `<button data-word="${entry.text}" class="${used.has(entry.text) ? "on" : ""}">${entry.text}</button>`).join("") || (extra ? "" : "<p>Kho từ không có từ nào khớp.</p>")));
   }
   function openBank() {
     $("search").value = "";
@@ -3222,6 +3235,7 @@ dialog::backdrop { background: #000a; }
     $("search").focus();
   }
   $("search").addEventListener("input", () => { renderBank(); $("found").scrollTop = 0; });
+  $("search").addEventListener("keydown", event => { if (event.key === "Enter") addTyped($("search")); });
   $("length").addEventListener("click", event => {
     if (event.target.dataset.length === undefined) return;
     filter.length = +event.target.dataset.length;
@@ -3268,17 +3282,23 @@ dialog::backdrop { background: #000a; }
   });
   const readStep = input => Math.max(+input.min, Math.min(+input.max, Math.round(+input.value) || 0));
 
-  $("typed").addEventListener("keydown", event => {
-    if (event.key !== "Enter") return;
-    const typed = $("typed").value.toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+  /** Thêm các từ gõ trong một ô, có trong kho hay không đều được. */
+  function addTyped(input) {
+    const typed = C.typedWords(input.value);
     if (!typed.length) return;
     const long = typed.filter(word => word.length > C.MAX_WORD);
     if (long.length) return toast(`Từ dài quá ${C.MAX_WORD} chữ: ${long.join(", ")}`);
-    const before = level.words.length;
-    commit("Thêm từ", C.addWords(level, typed));
-    $("typed").value = "";
-    if (level.words.length === before) toast("Từ này đã có trong level.");
-  });
+    const fresh = typed.filter(word => !level.words.includes(word)), outside = fresh.filter(word => !bank.has(word));
+    input.value = "";
+    if (!fresh.length) {
+      if ($("bank").open) renderBank();
+      return toast("Từ này đã có trong level.");
+    }
+    commit("Thêm từ", C.addWords(level, fresh));
+    if (outside.length) toast(`Đã thêm từ ngoài kho: ${outside.join(", ")}. Từ này không có giọng đọc.`);
+  }
+  $("typed").addEventListener("keydown", event => { if (event.key === "Enter") addTyped($("typed")); });
+  $("add-typed").addEventListener("click", () => { addTyped($("typed")); $("typed").focus(); });
   $("words").addEventListener("click", event => {
     const index = event.target.dataset.remove;
     if (index !== undefined) commit("Bỏ từ " + level.words[index], C.removeWord(level, +index));
